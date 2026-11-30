@@ -20,6 +20,9 @@ from pathlib import Path
 
 import logging
 
+import matplotlib.dates as mdates
+
+
 FILE_ERROR = "Can't identify the notebook {}."
 CONN_ERROR = "Unable to access server;\n" \
     + "ipynbname requires either no security or token based security."
@@ -768,3 +771,299 @@ def plot_section_at_date(
         fr"plots\{title}_section_at_{plot_date.strftime('%Y%m%d')}.png",
     )
     return fig, ax
+
+
+def plot_cummulative_precip(
+        precip_df,
+        location=None,
+        fig=None,
+        ax=None,
+        ls='-',
+        colors=['r', 'g', 'b', 'c', 'm', 'y', 'k'],
+        location_in_legend=None,
+        cumulative_start_month=8,
+        month_names=['jan', 'feb', 'mrt', 'apr', 'mei', 'jun',
+                     'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
+):
+    """Plot cumulative precipitation curves per season year.
+
+    Args:
+        precip_df: DataFrame returned by ``calc_cummulative_precip``.
+        location: Optional location name for the title.
+        fig: Optional Matplotlib figure to draw on.
+        ax: Optional Matplotlib axes to draw on.
+        ls: Line style for plotted season curves.
+        colors: List of colors cycled per season.
+        location_in_legend: Optional location text prefix in legend labels.
+        cumulative_start_month: Month number (1-12) used in labels.
+        month_names: Month labels used for legend and title text.
+
+    Returns:
+        Tuple ``(fig, ax)`` of the Matplotlib figure and axes.
+    """
+    if fig is None and ax is None:
+        fig, ax = plt.subplots(figsize=(12, 7))
+
+    if colors is None:
+        colors = list(plt.get_cmap('tab10').colors)
+
+    if location_in_legend:
+        location_in_legend = location_in_legend + ', '
+
+    for i, (year, group) in enumerate(precip_df.groupby('season_year')):
+        days_since_start = (
+            group['date'] - group['date'].iloc[0]).dt.total_seconds() / 86400
+        if year < 2026:
+            ax.plot(days_since_start, group['cumulative'],
+                    label=f'{month_names[cumulative_start_month - 1]} {year} - {month_names[cumulative_start_month - 2]} {year+1}, {location_in_legend} som:{group["cumulative"].iloc[-1]:.1f} m',
+                    color=colors[i % len(colors)],
+                    ls=ls)
+
+    ax.set_xticks([0, 30, 61, 91, 122, 153, 181, 212, 242, 273, 303, 334])
+    ax.set_xticklabels(['1 aug', '1 sep', '1 okt', '1 nov', '1 dec',
+                        '1 jan', '1 feb', '1 mrt', '1 apr', '1 mei', '1 jun', '1 jul'])
+
+    if location_in_legend:
+        ax.set_title(
+            f'Cumulatieve neerslag sinds 1 {month_names[cumulative_start_month - 1]}')
+    else:
+        ax.set_title(
+            f'Cumulatieve neerslag sinds 1 {month_names[cumulative_start_month - 1]} voor {location}')
+    ax.set_ylabel('(m)')
+    handles, labels = ax.get_legend_handles_labels()
+    legend_items = sorted(zip(labels, handles), key=lambda item: item[0])
+    if legend_items:
+        sorted_labels, sorted_handles = zip(*legend_items)
+        ax.legend(sorted_handles, sorted_labels)
+    ax.set_xlim(0, 366)
+    ax.set_ylim(bottom=0)
+    ax.grid(True)
+
+    return fig, ax
+
+
+def add_offset_for_close_points(oc, col_offset='distance_to_ref', suffix='plot', dup_offset=1.0):
+    """Add a plotting offset for duplicate x-values in an observation collection.
+
+    Args:
+        oc: DataFrame-like object containing the offset column.
+        col_offset: Source column with base x-coordinate values.
+        suffix: Suffix used for the generated plotting column name.
+        dup_offset: Offset increment added to duplicate values.
+
+    Returns:
+        Updated object with an extra column ``{col_offset}_{suffix}``.
+    """
+    col_offset_plot = f"{col_offset}_{suffix}"
+    oc[col_offset_plot] = oc[col_offset].copy()
+    oc = oc.sort_values(col_offset_plot)
+    while True:
+        dup_offset = oc.groupby(col_offset_plot).cumcount() * dup_offset
+
+        if dup_offset.gt(0).any():
+            oc[col_offset_plot] = oc[col_offset_plot] + dup_offset
+            oc = oc.sort_values(col_offset_plot)
+            continue
+        else:
+            break
+    return oc
+
+
+def ax_lim_as_dates(ax):
+    """Return x-axis limits as timezone-naive pandas timestamps.
+
+    Args:
+        ax: Matplotlib axes object.
+
+    Returns:
+        Tuple ``(x_start, x_end)`` ordered from early to late timestamp.
+    """
+    x0, x1 = ax.get_xlim()
+    x_start, x_end = pd.to_datetime(
+        mdates.num2date([x0, x1])).tz_localize(None)
+    if x_start > x_end:
+        x_start, x_end = x_end, x_start
+
+    return x_start, x_end
+
+
+def plot_dates_as_vline(
+        df,
+        ax,
+        date_colname='date',
+        color='tab:orange',
+        label=None
+):
+    """Draw vertical lines for dates that fall within current axis limits.
+
+    Args:
+        df: DataFrame containing datetime values in ``date_colname``.
+        ax: Single Matplotlib axes or list of axes.
+        date_colname: Name of the datetime column in ``df``.
+        color: Line color for the vertical markers.
+        label: Optional legend label for the markers.
+
+    Returns:
+        None. The function plots directly on the provided axes.
+    """
+    # check if ax is a list
+    if isinstance(ax, list):
+        plot_axes = ax
+    else:
+        plot_axes = [ax]
+    x_start, x_end = ax_lim_as_dates(plot_axes[0])
+
+    # gebruik alle relevante neerslagmomenten opnieuw en beperk tot zichtbare periode
+    dates_all = (
+        df[date_colname]
+        .dt.normalize()
+        .drop_duplicates()
+    )
+    dates_in_xlim = dates_all[(dates_all >= x_start) & (dates_all <= x_end)]
+
+    if dates_in_xlim.empty:
+        plot_axes[0].text(
+            0.02, 0.95, "Geen relevante neerslagmomenten binnen x-limieten",
+            transform=plot_axes[0].transAxes, ha="left", va="top", fontsize=9,
+            bbox=dict(facecolor="white", alpha=0.8, edgecolor="0.7")
+        )
+        df_plot = pd.DataFrame({"date": pd.to_datetime([])})
+    else:
+        df_plot = pd.DataFrame({"date": dates_in_xlim})
+    for date in df_plot['date']:
+        for ax in plot_axes:
+            ax.axvline(x=date, color=color, linewidth=0.5, label=label)
+
+
+def short_legend_precip(ax):
+    """Create a compact legend with unique non-empty labels for precipitation plots.
+
+    Args:
+        ax: Matplotlib axes containing plotted artists.
+
+    Returns:
+        None. The legend is created and attached to ``ax``.
+    """
+    handles, labels = ax.get_legend_handles_labels()
+    unique = {}
+    for h, l in zip(handles, labels):
+        if l and l != "_nolegend_" and l not in unique:
+            unique[l] = h
+
+    leg = ax.legend(
+        unique.values(),
+        unique.keys(),
+        loc='center right',
+        bbox_to_anchor=(-0.05, 0.3),
+        borderaxespad=0.0,
+        framealpha=1.0
+    )
+    # keep tight_layout from resizing/repositioning other axes
+    leg.set_in_layout(False)
+    leg.set_zorder(10_000)
+    leg.set_clip_on(False)
+
+
+def plot_doodtij(
+        ax,
+        df_doodtij,
+        x_start=None,
+        x_end=None
+):
+    """Plot vertical lines for dead-tide moments within a selected period.
+
+    Args:
+        ax: Matplotlib axes to draw on.
+        df_doodtij: DataFrame with column ``doodtij_verwachting_localize``.
+        x_start: Optional period start. If omitted, derived from axis limits.
+        x_end: Optional period end. If omitted, derived from axis limits.
+
+    Returns:
+        None. The function plots directly on the provided axes.
+    """
+    if x_start is None and x_end is None:
+        x_start, x_end = ax_lim_as_dates(ax)
+
+    # make doodtij_verwachting_localize timezone-naive
+    df_doodtij['doodtij_verwachting_localize'] = df_doodtij['doodtij_verwachting_localize'].apply(
+        lambda x: x.tz_localize(None) if getattr(
+            x, "tzinfo", None) is not None else x
+    )
+
+    for i, (_, row) in enumerate(df_doodtij.loc[(df_doodtij.doodtij_verwachting_localize >= x_start) & (df_doodtij.doodtij_verwachting_localize <= x_end)].iterrows()):
+        t_doodtij = row.doodtij_verwachting_localize
+
+        ax.axvline(
+            t_doodtij,
+            color='red',
+            linestyle='--',
+            alpha=0.5,
+            label='doodtij' if i == 0 else None
+        )
+
+
+def plot_pb_precip(
+        obs_gws,
+        precip_df,
+        df_doodtij=None,
+        start=None,
+        end=None,
+        col_gwl='gwl_mnap',
+        precip_col='RH'
+) -> tuple:
+    """Plot groundwater series and daily precipitation in a two-panel figure.
+
+    Args:
+        obs_gws: Observation collection/DataFrame with ``obs`` time series per row.
+        precip_df: Precipitation DataFrame with an ``RH`` column and ``meta`` location.
+        df_doodtij: Optional DataFrame with dead-tide moments for annotation.
+        start: Optional start timestamp for selecting groundwater data.
+        end: End timestamp for both subplots.
+        col_gwl: Groundwater level column name inside each observation.
+
+    Returns:
+        Tuple ``(fig, axes)`` with the generated Matplotlib figure and axes array.
+    """
+    fig, axes = plt.subplots(nrows=2, figsize=(
+        12, 4), gridspec_kw={"hspace": 0.35})
+
+    # bovenste plot
+    # peilbuis
+    for index, row in obs_gws.iterrows():
+        row.obs[col_gwl].loc[start:end].plot(
+            ax=axes[0], linewidth=1.5, label=f"peilbuis {row.name.split('_')[-2]}, BKF:{row.screen_top:.2f} m NAP")
+    first_obs = row.obs[col_gwl].loc[start:end].dropna().index[0]
+    axes[0].axvline(x=first_obs, color='darkgray', ls=':',
+                    linewidth=1.5, label=f'eerste waarneming {first_obs:%d-%m-%Y}')
+
+    # doodtij
+    if df_doodtij is not None:
+        plot_doodtij(axes[0], df_doodtij)
+
+    # layout
+    axes[0].legend(loc='upper left', fontsize=8)
+    axes[0].tick_params(axis='x', labelrotation=0)
+    axes[0].set_ylabel('m NAP')
+
+    # onderste plot
+    # neerslag
+    # precip_df.loc[first_obs:end, 'cumulative'].plot(ax=axes[1], color='tab:red', linewidth=1.5, label=f'cummulatief sinds 1 {month_name}')
+    daily_precip = precip_df.loc[first_obs:end, precip_col].resample(
+        'D').sum() * 1000  # convert to mm
+    axes[1].bar(
+        daily_precip.index,
+        daily_precip.values,
+        width=0.9,
+        color='tab:blue',
+        label=f'Dagelijkse neerslagsom {precip_df.meta["location"].capitalize()}'
+    )
+
+    # layout
+    axes[1].set_ylabel('neerslag (mm)')
+    axes[1].legend(loc='upper left', fontsize=8)
+
+    for ax in axes:
+        ax.set_xlim([first_obs-pd.Timedelta('2d'), end])
+        ax.grid(True)
+
+    return fig, axes
