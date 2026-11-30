@@ -1093,6 +1093,56 @@ def plot_scenario_sweep_overview(
     )
 
 
+def run_and_plot_model_locations(
+    scenario_inputs: CalculationInputs,
+    scenario_label: str,
+    model_locations: list[ModelLocation],
+    observations: dict[str, pd.Series],
+    save_folder: Path,
+    run_animation: bool = False,
+    close_figures: bool = True,
+) -> list[tuple[CalculationBookkeeping, float, str, str]]:
+    """Run calculations for all model locations and plot the overview.
+    
+    Returns:
+        List of tuples containing (calculation, model_width, name, color) for each location.
+    """
+    logging.info(
+        f"Running scenario {scenario_label} for {len(model_locations)} locations")
+    scaled_calculations = []
+
+    for model_location in model_locations:
+        logging.info(f" - Running location {model_location['name']}")
+        location_inputs = replace(
+            scenario_inputs,
+            zwt=model_location["zwt"],
+        )
+        calculation = run_calculation(
+            location_inputs,
+            save_folder,
+            run_animation=run_animation,
+        )
+        scaled_calculations.append(
+            (
+                calculation,
+                model_location["model_width"],
+                model_location["name"],
+                model_location["color"],
+            )
+        )
+
+    plot_model_location_overview(
+        scaled_calculations,
+        observations,
+        save_folder,
+        scenario_label=scenario_label,
+        close_figures=close_figures,
+    )
+    logging.info("Completed scenario %s", scenario_label)
+    
+    return scaled_calculations
+
+
 def run_scenario_variation(
     base_inputs: CalculationInputs,
     varied_parameter: Literal["q_avg_cm", "soil_code", "recharge"],
@@ -1143,39 +1193,17 @@ def run_scenario_variation(
                 f"{value:g}" if isinstance(value, (int, float)) else value
             )
         scenario_label = f"{varied_parameter}={value_label}"
-        logging.info(
-            f"Running scenario {scenario_label} for {len(model_locations)} locations")
-        scaled_calculations = []
 
-        for model_location in model_locations:
-            logging.info(f" - Running location {model_location['name']}")
-            location_inputs = replace(
-                scenario_inputs,
-                zwt=model_location["zwt"],
-            )
-            calculation = run_calculation(
-                location_inputs,
-                save_folder,
-                run_animation=run_animation,
-            )
-            scaled_calculations.append(
-                (
-                    calculation,
-                    model_location["model_width"],
-                    model_location["name"],
-                    model_location["color"],
-                )
-            )
-
-        scenarios[scenario_label] = scaled_calculations
-        plot_model_location_overview(
-            scaled_calculations,
+        scaled_calculations = run_and_plot_model_locations(
+            scenario_inputs,
+            scenario_label,
+            model_locations,
             observations,
             save_folder,
-            scenario_label=scenario_label,
+            run_animation=run_animation,
             close_figures=close_figures,
         )
-        logging.info("Completed scenario %s", scenario_label)
+        scenarios[scenario_label] = scaled_calculations
 
     fig, created_axes = plt.subplots(
         4,
