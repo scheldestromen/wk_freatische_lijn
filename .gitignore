@@ -3,6 +3,9 @@
 !*941*.png
 !*col*.png
 
+#.csv
+!data/*
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

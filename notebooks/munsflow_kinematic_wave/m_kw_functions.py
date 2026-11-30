@@ -139,10 +139,11 @@ def load_recharge(inputs: Mapping[str, Any]) -> pd.DataFrame:
         Smax_R=inputs["Smax_R"],
         lam=inputs["lam"],
         datespan=datespan,
+        fill_missing_evap=True,
     )
 
 
-def _make_recharge_scenario(
+def make_recharge_scenario(
     recharge: pd.DataFrame,
     scenario_name: str,
     *,
@@ -839,7 +840,7 @@ def plot_model_location_overview(
 
     supplied_axes = ax
     if ax is None:
-        fig, created_axes = plt.subplots(4, 1, sharex=True, figsize=(12, 12))
+        fig, created_axes = plt.subplots(4, 1, sharex=True, figsize=(15, 12))
         axes = tuple(created_axes)
     else:
         axes = tuple(ax)
@@ -975,7 +976,7 @@ def plot_scenario_sweep_overview(
 
     supplied_axes = ax
     if ax is None:
-        fig, created_axes = plt.subplots(4, 1, sharex=True, figsize=(12, 12))
+        fig, created_axes = plt.subplots(4, 1, sharex=True, figsize=(15, 12))
         axes = tuple(created_axes)
     else:
         axes = tuple(ax)
@@ -1103,7 +1104,7 @@ def run_and_plot_model_locations(
     close_figures: bool = True,
 ) -> list[tuple[CalculationBookkeeping, float, str, str]]:
     """Run calculations for all model locations and plot the overview.
-    
+
     Returns:
         List of tuples containing (calculation, model_width, name, color) for each location.
     """
@@ -1139,7 +1140,7 @@ def run_and_plot_model_locations(
         close_figures=close_figures,
     )
     logging.info("Completed scenario %s", scenario_label)
-    
+
     return scaled_calculations
 
 
@@ -1209,7 +1210,7 @@ def run_scenario_variation(
         4,
         1,
         sharex=True,
-        figsize=(12, 12),
+        figsize=(15, 12),
     )
     axes = tuple(created_axes)
     plot_scenario_sweep_overview(
