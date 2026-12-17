@@ -1,0 +1,16 @@
+[project]
+name = "script"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "hvplot>=0.12.2",
+    "hydropandas>=0.20.2",
+    "ipykernel>=7.4.0",
+    "jupyter>=1.1.1",
+    "pandas>=3.1.0",
+    "pastas>=2.0.0",
+    "ruff>=0.17.3",
+    "scikit-learn>=1.9.1",
+]
