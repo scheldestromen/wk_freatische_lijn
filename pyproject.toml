@@ -5,6 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "adjusttext>=1.4.0",
     "hvplot>=0.12.2",
     "hydropandas>=0.20.2",
     "ipykernel>=7.4.0",
