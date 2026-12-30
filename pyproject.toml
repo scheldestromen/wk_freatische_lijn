@@ -10,8 +10,14 @@ dependencies = [
     "hydropandas>=0.20.2",
     "ipykernel>=7.4.0",
     "jupyter>=1.1.1",
+    "lmo>=0.14.2",
     "pandas>=3.1.0",
     "pastas>=2.0.0",
+    "pastastore",
     "ruff>=0.17.3",
     "scikit-learn>=1.9.1",
+    "statsmodels>=0.15.0",
 ]
+
+[tool.uv.sources]
+pastastore = { git = "https://github.com/pastas/pastastore.git", rev = "dev" }
